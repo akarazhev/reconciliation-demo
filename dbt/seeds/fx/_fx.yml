@@ -1,0 +1,36 @@
+version: 2
+
+# Separate from the shop's accounts. Each row tries a different booking date for the same sale.
+seeds:
+  - name: fx_bookings
+    config:
+      enabled: "{{ var('dataset') == 'eu_shop' }}"
+      column_types:
+        charged_on: date
+        booked_on: date
+        paid_usd: decimal(12,2)
+        platform_eur: decimal(12,2)
+        ledger_eur: decimal(12,2)
+    columns:
+      - name: booked_on
+        data_tests: [unique, not_null]
+      - name: charged_on
+        data_tests: [not_null]
+      - name: paid_usd
+        data_tests: [not_null]
+      - name: platform_eur
+        data_tests: [not_null]
+      - name: ledger_eur
+        data_tests: [not_null]
+
+  - name: fx_rates
+    config:
+      enabled: "{{ var('dataset') == 'eu_shop' }}"
+      column_types:
+        rate_date: date
+        usd_per_eur: decimal(10,4)
+    columns:
+      - name: rate_date
+        data_tests: [unique, not_null]
+      - name: usd_per_eur
+        data_tests: [not_null]

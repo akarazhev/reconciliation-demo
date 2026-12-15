@@ -54,3 +54,16 @@ def test_october_rolls_september_forward():
     assert sorted(line[3] for line in lines if line[2] and not line[1]) == ["2026-10"]
     won = next(line for line in lines if line[1] and line[2])
     assert (won[1], won[2], won[6]) == ("unbooked", "unbooked_return", Decimal("-15.00"))
+
+
+def test_booking_date_check_keeps_the_same_gap_and_distinguishes_missing_evidence():
+    with connect("eu_shop") as con:
+        rows = con.execute("""
+            select booked_on::varchar, platform_eur - ledger_eur, expected_eur, residual_eur, outcome
+            from main.fx_booking_check order by booked_on
+        """).fetchall()
+    assert rows == [
+        ("2026-09-15", Decimal("-2"), Decimal("100"), Decimal("2"), "unexplained"),
+        ("2026-09-16", Decimal("-2"), Decimal("102"), Decimal("0"), "rate_match"),
+        ("2026-09-17", Decimal("-2"), None, None, "missing_rate"),
+    ]

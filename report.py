@@ -4,13 +4,13 @@
     site/<slug>/index.html                one page per company, in its own language: figures, bridge, discrepancies
     site/<slug>/<month>/index.html        a month that continues a company's dataset (column opening_from): the
                                           roll-forward from the month before, then the month's own bridge
+    site/stripe/fx/index.html             one sale, three booking dates, through report_fx
     site/favicon.svg                      the minihub.app icon
     site/preview-<lang>.png               the link preview of the pages in that language, copied from preview/
     site/sitemap.xml, site/robots.txt     every page for search engines; the two start pages name each other
 
-Every page carries the same tabs, so a reader moves between companies without a script. Nothing here names a
-platform: a company's address, tab, language, titles and search description come from dbt/seeds/datasets.csv, so a
-new company is a row there, not a change here.
+Company pages share a tab bar. Their addresses, labels, languages and search descriptions come from
+dbt/seeds/datasets.csv. The booking date example links back to both months of the shop.
 """
 import csv
 import datetime as dt
@@ -333,7 +333,7 @@ def tabs(companies: list[dict], current: str | None, lang: str, up: str) -> str:
 
 
 def head(lang: str, title: str, description: str, up: str, path: str, alternates: dict | None = None,
-         preview: tuple[str, int, int, str] | None = None) -> str:
+         preview: tuple[str, int, int, str] | None = None, extra_css: str = "") -> str:
     """`path` is the page's address under SITE, e.g. "ru/" or "stripe/"; previews need absolute URLs.
     `alternates` maps a language to the path of the same page in that language. `preview` is a page's own
     link preview (image URL, width, height, alt text); by default the language's preview of this site."""
@@ -353,7 +353,7 @@ def head(lang: str, title: str, description: str, up: str, path: str, alternates
             f'<title>{e(title)}</title><meta name="description" content="{e(description)}">'
             f'<link rel="canonical" href="{url}">{languages}{preview}'
             f'<link rel="icon" href="{up}favicon.svg" type="image/svg+xml">'
-            f'<style>{STYLE}</style></head><body><main>')
+            f'<style>{STYLE}{extra_css}</style></head><body><main>')
 
 
 def tail(lang: str, up: str) -> str:
@@ -403,6 +403,13 @@ def discrepancy_table(company: dict, lang: str) -> str:
     return f'<h2>{e(t["discrepancies"])}</h2><div class="wrap"><table><tr>{rows_head}</tr>{rows}</table></div>'
 
 
+def example_link(row: dict, up: str) -> str:
+    if "example" not in row:
+        return ""
+    path, title = row["example"]
+    return f'<p class="lead"><a href="{up}{path}">{html.escape(title)}</a></p>'
+
+
 def render_company_page(company: dict, companies: list[dict]) -> str:
     lang, up = company["lang"], "../"
     e, t = html.escape, TEXTS[lang]
@@ -413,7 +420,7 @@ def render_company_page(company: dict, companies: list[dict]) -> str:
             + tabs(companies, company["slug"], lang, up)
             + f'<h1>{e(title_of(company, lang))}</h1><p class="lead">{e(t["lead_one"])}</p>'
               f'<p class="lead">{e(t["ledger"])}</p>{figures(company, lang)}{months}'
-            + bridge_table(company, lang) + discrepancy_table(company, lang)
+            + example_link(company, up) + bridge_table(company, lang) + discrepancy_table(company, lang)
             + tail(lang, up))
 
 
@@ -453,7 +460,8 @@ def render_month_page(month: dict, companies: list[dict]) -> str:
             + '<nav class="top"><a href="https://minihub.app">minihub.app</a></nav>'
             + tabs(companies, slug.rsplit("/", 1)[0], lang, up)
             + f'<h1>{e(title_of(month, lang))}</h1><p class="lead">{e(t["month_lead"])}</p>'
-              f'<h2>{e(t["rollforward"])}</h2><div class="wrap"><table class="rollforward">'
+            + example_link(month, up)
+            + f'<h2>{e(t["rollforward"])}</h2><div class="wrap"><table class="rollforward">'
               f'<tr>{head_of(t["rollforward_head"], (1, 2))}</tr>{rollforward}</table></div>'
               f'<p class="lead">{e(t["rollforward_note"])}</p>'
               f'<h2>{e(t["timing"])}</h2><div class="wrap"><table class="timing">{timing}</table></div>'
@@ -496,9 +504,13 @@ def sitemap(companies: list[dict], extra: tuple | list = ()) -> str:
 
 def main() -> None:
     import free_check  # both import this module; module-level imports would be circular
+    import report_fx
     import report_load
 
     rows = [{**d, "title_ru": d.get("title_ru") or d["title"], **load(d["dataset"])} for d in datasets()]
+    for row in rows:
+        if report_fx.DATASET in (row["dataset"], row.get("opening_from")):
+            row["example"] = (report_fx.PATH, report_fx.TITLE)
     companies, months = split_months(rows)
     for m in months:
         m.update(load_month(m["dataset"]))
@@ -507,6 +519,7 @@ def main() -> None:
              (site / "ru" / "index.html", render_index(companies, "ru", report_load.start_block("ru")))]
     pages += [(site / c["slug"] / "index.html", render_company_page(c, companies)) for c in companies]
     pages += [(site / m["slug"] / "index.html", render_month_page(m, companies)) for m in months]
+    pages.append((site / report_fx.PATH / "index.html", report_fx.render_page()))
     for path, page in pages:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(page, encoding="utf-8")
@@ -514,7 +527,9 @@ def main() -> None:
     (site / "favicon.svg").write_text(FAVICON, encoding="utf-8")
     for lang in LANG_TAGS:
         shutil.copyfile(ROOT / "preview" / f"{lang}.png", site / f"preview-{lang}.png")
+    shutil.copyfile(ROOT / "preview" / "fx.png", site / "preview-fx.png")
     paths = [f"{m['slug']}/" for m in months] + list(report_load.page_paths()) + free_check.page_paths()
+    paths.append(report_fx.PATH)
     (site / "sitemap.xml").write_text(sitemap(companies, paths), encoding="utf-8")
     (site / "robots.txt").write_text(ROBOTS, encoding="utf-8")
 

@@ -75,6 +75,23 @@ Payouts still on their way to the bank are timing, not a difference in the books
 31 October. The data stops on 31 October, so Monday 2 November's payout holds only Saturday's operations; a
 payout that also took November operations is not handled.
 
+## Can a booking date explain a €2 gap?
+
+[Try the booking date example](https://reconciliation.minihub.app/stripe/fx/) or open
+`site/stripe/fx/index.html` locally after running `./run.sh`.
+The customer paid $122.40 on 15 September. The processor recorded €100 and the shop booked €102.
+
+| Booking date | USD per euro | Expected in the ledger | What to check |
+|---|---:|---:|---|
+| 15 September | 1.2240 | €100 | The €2 difference still needs an explanation. |
+| 16 September | 1.2000 | €102 | Both amounts fit the rates. Check which date the shop uses. |
+| 17 September | Missing | Unknown | Get the rate for that date before adjusting the books. |
+
+[The SQL](dbt/models/recon/fx_booking_check.sql) checks both the charge and the booking against
+[fictional daily rates](dbt/seeds/fx/fx_rates.csv). It rounds each conversion to cents.
+The residual is the ledger amount minus the amount at the booking rate.
+These are three versions of one sale. They leave the September and October totals unchanged.
+
 ## Adding a format
 
 Ozon and Wildberries were added without touching the shared logic. Each got its own staging folder and a

@@ -1,0 +1,26 @@
+models:
+  - name: fx_booking_check
+    description: >
+      One fictional USD sale, booked on alternative dates. The residual is the ledger amount
+      minus the EUR equivalent on that date. These rows never enter the monthly accounts.
+
+unit_tests:
+  - name: fx_requires_both_rates_and_rounds_once
+    model: fx_booking_check
+    config:
+      enabled: "{{ var('dataset') == 'eu_shop' }}"
+    given:
+      - input: ref('fx_rates')
+        rows:
+          - {rate_date: '2026-09-10', usd_per_eur: 1.0000}
+          - {rate_date: '2026-09-11', usd_per_eur: 2.0000}
+      - input: ref('fx_bookings')
+        rows:
+          - {charged_on: '2026-09-10', booked_on: '2026-09-11', paid_usd: 2.01, platform_eur: 2.01, ledger_eur: 1.01}
+          - {charged_on: '2026-09-09', booked_on: '2026-09-10', paid_usd: 1.00, platform_eur: 0.80, ledger_eur: 1.00}
+          - {charged_on: '2026-09-10', booked_on: '2026-09-11', paid_usd: 4.00, platform_eur: 3.80, ledger_eur: 2.00}
+    expect:
+      rows:
+        - {paid_usd: 2.01, expected_eur: 1.01, residual_eur: 0.00, outcome: rate_match}
+        - {paid_usd: 1.00, expected_eur: 1.00, residual_eur: 0.00, outcome: missing_rate}
+        - {paid_usd: 4.00, expected_eur: 2.00, residual_eur: 0.00, outcome: unexplained}

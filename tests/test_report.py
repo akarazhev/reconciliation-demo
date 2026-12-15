@@ -1,5 +1,6 @@
 import html
 import re
+from datetime import date
 from decimal import Decimal
 
 import report
@@ -280,3 +281,36 @@ def test_month_page_shows_how_long_each_line_is_open():
     assert '<td class="num">2</td>' in cells["EU-1"] and '<td class="num">1</td>' in cells["EU-9"]
     assert '<td class="num"></td>' in cells["EU-0"]
 
+
+
+def test_booking_date_example_is_reachable_and_works_without_javascript():
+    site = report.ROOT / "site"
+    fx = site / "stripe" / "fx" / "index.html"
+    page = fx.read_text(encoding="utf-8")
+    assert "<script" not in page.lower()
+    assert f'<meta property="og:image" content="{report.SITE}preview-fx.png">' in page
+    assert (site / "preview-fx.png").read_bytes() == (report.ROOT / "preview" / "fx.png").read_bytes()
+    assert page.count('type="radio"') == 3 and page.count(' checked') == 1
+    assert 'id="day-2026-09-16" checked' in page
+    assert "€100.00" in page and "€102.00" in page
+    assert "€2.00 remains unexplained" in page
+    assert "Both amounts match" in page
+    assert "No rate for 17 Sep" in page
+    for folder in (site / "stripe", site / "stripe" / "october"):
+        links = re.findall(r'href="([^"]*stripe/fx/)"', (folder / "index.html").read_text(encoding="utf-8"))
+        assert len(links) == 1 and (folder / links[0]).resolve() == fx.parent
+    assert (site / "sitemap.xml").read_text().count(report.SITE + "stripe/fx/") == 1
+
+
+def test_booking_panel_checks_charge_rate_even_when_the_ledger_matches():
+    import report_fx
+
+    row = dict(charged_on=date(2026, 9, 15), booked_on=date(2026, 9, 16),
+               paid_usd=Decimal("122.40"), booking_rate=Decimal("1.20"), expected_eur=Decimal("102"),
+               residual_eur=Decimal("0"), charge_rate=None, at_charge_eur=None, platform_eur=Decimal("99"),
+               outcome="missing_rate")
+    page = report_fx.option(row, selected=False)
+    assert "No rate for 15 Sep" in page and "Unknown" in page
+    row.update(charge_rate=Decimal("1.2240"), at_charge_eur=Decimal("100"), outcome="unexplained")
+    page = report_fx.option(row, selected=False)
+    assert "Check the processor amount" in page and "€0.00 remains unexplained" not in page
